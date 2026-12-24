@@ -83,6 +83,23 @@ console.log("Execution Digest:", result.payloadDigest);
 
 ---
 
+## 🛡️ Configuration Validation & Error Handling
+
+`X402TokenFaucet` validates its configuration at construction time and fails fast with a descriptive error instead of propagating malformed values into RPC calls:
+
+* **`accountAddress`** must be a non-empty, `0x`-prefixed hexadecimal address; empty or truncated values are rejected.
+* **`rpcEndpoint`** must be a well-formed `http(s)` URL; invalid or missing schemes are rejected.
+* **`timeoutMs`** must be a finite, positive number; `0`, negative, and `NaN` values are rejected.
+* **`settlementThreshold`** must be a `bigint` (use the `1000000n` literal form) — passing a `number` raises a type error.
+
+At call time:
+
+* `processOperation` throws a descriptive error when `action` is empty/unknown or when `parameters` is not a plain object.
+* A missing or malformed `X-Payment-Receipt` header is rejected before any state mutation, so retries remain idempotent.
+* Failed x402 receipt verification surfaces as a rejected promise with the underlying reason rather than failing silently.
+
+---
+
 ## 🧪 Testing
 
 Run the included unit test suite:
