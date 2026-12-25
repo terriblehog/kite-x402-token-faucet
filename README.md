@@ -56,10 +56,22 @@ npm install
 
 ## 🚀 Quick Start
 
+The example below wires up a single agent, initializes the engine, and runs one
+`agent_inference` operation. Each configuration field is annotated inline so the
+snippet can be used as a reference when integrating into your own orchestrator.
+
 ```typescript
 import { X402TokenFaucet, X402PaymentHandler } from "@terriblehog/kite-x402-token-faucet";
 
-// 1. Configure the Agent
+/**
+ * Agent configuration passed to the {@link X402TokenFaucet} constructor.
+ *
+ * - `agentId`            Stable identifier used to scope receipts and digests.
+ * - `accountAddress`     0x-prefixed Kite Chain address that receives the dispensed tokens.
+ * - `rpcEndpoint`        http(s) URL of the Kite Chain JSON-RPC node.
+ * - `settlementThreshold` Minimum amount (in wei, as a `bigint`) that triggers settlement.
+ * - `timeoutMs`          Per-RPC-call timeout in milliseconds; must be a positive finite number.
+ */
 const config = {
   agentId: "agent-alpha-01",
   accountAddress: "0xYourKiteAddress...",
@@ -68,18 +80,28 @@ const config = {
   timeoutMs: 5000,
 };
 
-// 2. Initialize the Engine
+// 1. Initialize the engine. The private key signs x402 receipts and must be
+//    provided via the environment, never hard-coded.
 const engine = new X402TokenFaucet(config, process.env.AGENT_PRIVATE_KEY!);
 engine.initialize();
 
-// 3. Process an autonomous task
+// 2. Process an autonomous task. `action` must be a known action name and
+//    `parameters` must be a plain object; both are validated before any state
+//    mutation occurs.
 const result = engine.processOperation({
   action: "agent_inference",
   parameters: { model: "deepseek-r1", context_window: 8192 }
 });
 
+// 3. `payloadDigest` is a deterministic, tamper-evident digest of the result
+//    payload and can be anchored or logged for auditing.
 console.log("Execution Digest:", result.payloadDigest);
 ```
+
+> **Note:** The first request from an unauthenticated client receives an HTTP
+> `402 Payment Required` response with a `WWW-Authenticate: x402 ...` challenge.
+> The client signs the challenge and retries the same request with the
+> `X-Payment-Receipt: <signature>` header to complete the handshake.
 
 ---
 
@@ -88,15 +110,26 @@ console.log("Execution Digest:", result.payloadDigest);
 `X402TokenFaucet` validates its configuration at construction time and fails fast with a descriptive error instead of propagating malformed values into RPC calls:
 
 * **`accountAddress`** must be a non-empty, `0x`-prefixed hexadecimal address; empty or truncated values are rejected.
+  * Rejected: `""`, `"0x"`, `"0x123"`.
+  * Accepted: `"0xYourKiteAddress..."` (a full 40-hex-character address).
 * **`rpcEndpoint`** must be a well-formed `http(s)` URL; invalid or missing schemes are rejected.
+  * Rejected: `"rpc-testnet.gokite.ai"`, `"ftp://rpc-testnet.gokite.ai"`.
+  * Accepted: `"https://rpc-testnet.gokite.ai"`.
 * **`timeoutMs`** must be a finite, positive number; `0`, negative, and `NaN` values are rejected.
+  * Rejected: `0`, `-1`, `Number.NaN`, `Number.POSITIVE_INFINITY`.
+  * Accepted: `5000`.
 * **`settlementThreshold`** must be a `bigint` (use the `1000000n` literal form) — passing a `number` raises a type error.
+  * Rejected: `1000000` (a `number`).
+  * Accepted: `1000000n`.
 
 At call time:
 
 * `processOperation` throws a descriptive error when `action` is empty/unknown or when `parameters` is not a plain object.
+  * Rejected: `{ action: "", parameters: {} }`, `{ action: "unknown_action", parameters: {} }`, `{ action: "agent_inference", parameters: null }`.
 * A missing or malformed `X-Payment-Receipt` header is rejected before any state mutation, so retries remain idempotent.
+  * Rejected: missing header, `X-Payment-Receipt: not-a-signature`.
 * Failed x402 receipt verification surfaces as a rejected promise with the underlying reason rather than failing silently.
+  * Example: an expired or mismatched-signature receipt rejects with the verifier's reason string.
 
 ---
 
