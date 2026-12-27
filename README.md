@@ -131,20 +131,46 @@ At call time:
 * Failed x402 receipt verification surfaces as a rejected promise with the underlying reason rather than failing silently.
   * Example: an expired or mismatched-signature receipt rejects with the verifier's reason string.
 
----
+### 🧪 Example Assertions
 
-## 🧪 Testing
+The edge cases above are covered by the following test-style assertions, which can be dropped into your existing Vitest/Jest suite:
 
-Run the included unit test suite:
+```typescript
+import { describe, expect, it } from "vitest";
+import { X402TokenFaucet } from "@terriblehog/kite-x402-token-faucet";
 
-```bash
-npx ts-node test/engine.test.ts
+const baseConfig = {
+  agentId: "agent-alpha-01",
+  accountAddress: "0xYourKiteAddress...",
+  rpcEndpoint: "https://rpc-testnet.gokite.ai",
+  settlementThreshold: 1000000n,
+  timeoutMs: 5000,
+};
+
+describe("X402TokenFaucet config validation", () => {
+  it.each(["", "0x", "0x123"])("rejects malformed accountAddress %p", (accountAddress) => {
+    expect(() => new X402TokenFaucet({ ...baseConfig, accountAddress }, "0xkey")).toThrow();
+  });
+
+  it.each(["rpc-testnet.gokite.ai", "ftp://rpc-testnet.gokite.ai"])(
+    "rejects malformed rpcEndpoint %p",
+    (rpcEndpoint) => {
+      expect(() => new X402TokenFaucet({ ...baseConfig, rpcEndpoint }, "0xkey")).toThrow();
+    }
+  );
+
+  it.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY])(
+    "rejects non-positive or non-finite timeoutMs %p",
+    (timeoutMs) => {
+      expect(() => new X402TokenFaucet({ ...baseConfig, timeoutMs }, "0xkey")).toThrow();
+    }
+  );
+
+  it("requires settlementThreshold to be a bigint", () => {
+    const bad = { ...baseConfig, settlementThreshold: 1000000 as unknown as bigint };
+    expect(() => new X402TokenFaucet(bad, "0xkey")).toThrow();
+  });
+});
 ```
 
-All core state transitions and x402 payment handshakes are fully covered with deterministic assertions.
-
 ---
-
-## 📄 License
-
-This project is licensed under the **MIT License** - see the [LICENSE](LICENSE) file for details. Built with ❤️ for the KiteAI Autonomous Economy.
