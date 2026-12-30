@@ -131,46 +131,25 @@ At call time:
 * Failed x402 receipt verification surfaces as a rejected promise with the underlying reason rather than failing silently.
   * Example: an expired or mismatched-signature receipt rejects with the verifier's reason string.
 
-### 🧪 Example Assertions
+### ✅ Edge-Case Assertions
 
-The edge cases above are covered by the following test-style assertions, which can be dropped into your existing Vitest/Jest suite:
+The validation contract above is exercised by the unit tests in `src/__tests__/validation.test.ts`. A few representative assertions:
 
 ```typescript
-import { describe, expect, it } from "vitest";
-import { X402TokenFaucet } from "@terriblehog/kite-x402-token-faucet";
+it("rejects a truncated accountAddress", () => {
+  expect(() => new X402TokenFaucet({ ...baseConfig, accountAddress: "0x123" }, PRIVATE_KEY)).toThrow();
+});
 
-const baseConfig = {
-  agentId: "agent-alpha-01",
-  accountAddress: "0xYourKiteAddress...",
-  rpcEndpoint: "https://rpc-testnet.gokite.ai",
-  settlementThreshold: 1000000n,
-  timeoutMs: 5000,
-};
+it("rejects a non-http(s) rpcEndpoint", () => {
+  expect(() => new X402TokenFaucet({ ...baseConfig, rpcEndpoint: "ftp://rpc-testnet.gokite.ai" }, PRIVATE_KEY)).toThrow();
+});
 
-describe("X402TokenFaucet config validation", () => {
-  it.each(["", "0x", "0x123"])("rejects malformed accountAddress %p", (accountAddress) => {
-    expect(() => new X402TokenFaucet({ ...baseConfig, accountAddress }, "0xkey")).toThrow();
-  });
+it("rejects a NaN timeoutMs", () => {
+  expect(() => new X402TokenFaucet({ ...baseConfig, timeoutMs: Number.NaN }, PRIVATE_KEY)).toThrow();
+});
 
-  it.each(["rpc-testnet.gokite.ai", "ftp://rpc-testnet.gokite.ai"])(
-    "rejects malformed rpcEndpoint %p",
-    (rpcEndpoint) => {
-      expect(() => new X402TokenFaucet({ ...baseConfig, rpcEndpoint }, "0xkey")).toThrow();
-    }
-  );
-
-  it.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY])(
-    "rejects non-positive or non-finite timeoutMs %p",
-    (timeoutMs) => {
-      expect(() => new X402TokenFaucet({ ...baseConfig, timeoutMs }, "0xkey")).toThrow();
-    }
-  );
-
-  it("requires settlementThreshold to be a bigint", () => {
-    const bad = { ...baseConfig, settlementThreshold: 1000000 as unknown as bigint };
-    expect(() => new X402TokenFaucet(bad, "0xkey")).toThrow();
-  });
+it("rejects an unknown action without mutating state", () => {
+  const engine = new X402TokenFaucet(baseConfig, PRIVATE_KEY);
+  expect(() => engine.processOperation({ action: "unknown_action", parameters: {} })).toThrow();
 });
 ```
-
----
