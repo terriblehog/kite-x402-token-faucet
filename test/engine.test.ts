@@ -11,6 +11,12 @@ import { X402PaymentRequirement } from "../src/types";
  * 2. Generating and verifying an x402 receipt for a payment requirement.
  * 3. Processing an operation backed by a verified receipt.
  * 4. Rejecting receipts whose payment requirement has expired.
+ *
+ * No real RPC calls are made: `X402TokenFaucet` is initialized with a mock
+ * private key and a testnet endpoint, and `X402PaymentHandler` signs receipts
+ * locally. Each step asserts on the observable state returned by the engine so
+ * regressions in the pending -> verified transition or in expiry handling fail
+ * fast.
  */
 function runTests() {
   console.log("Running test suite for kite-x402-token-faucet...");
