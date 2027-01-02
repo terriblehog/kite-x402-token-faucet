@@ -13,6 +13,14 @@ import { X402PaymentHandler } from "../x402/client";
  * Records are stored only in memory for the lifetime of the instance; callers
  * that need durable history should persist the returned {@link ExecutionRecord}
  * values themselves.
+ *
+ * @example
+ * ```ts
+ * const faucet = new X402TokenFaucet({ agentId: "agent-1", accountAddress: "0xabc..." }, privateKey);
+ * faucet.initialize();
+ * const record = faucet.processOperation({ amount: "1000000000000000000" }, receipt);
+ * console.log(faucet.getRecord(record.id));
+ * ```
  */
 export class X402TokenFaucet {
   private readonly config: AgentConfig;
@@ -35,7 +43,8 @@ export class X402TokenFaucet {
    * Log that the faucet is ready to process operations for the configured agent.
    *
    * Purely informational: it performs no network calls and does not mutate the
-   * in-memory record ledger.
+   * in-memory record ledger. Safe to call once after construction; calling it
+   * multiple times simply emits the readiness line again.
    */
   public initialize(): void {
     console.log(`[X402TokenFaucet] Initialized for agent ${this.config.agentId} on Kite Network (chainId: 2368)`);
@@ -48,6 +57,10 @@ export class X402TokenFaucet {
    * and stores the resulting record. The record status is `"VERIFIED"` when a
    * receipt is supplied and `"PENDING"` otherwise; receipt validation itself is
    * assumed to have happened upstream.
+   *
+   * Note that this method always appends a new record: it does not reject
+   * payloads whose digest matches an existing record, so callers that need
+   * replay protection should compare `payloadDigest` values themselves.
    *
    * @param payload - Arbitrary operation payload; serialized with `JSON.stringify`
    *   before hashing, so key order affects the resulting digest.
@@ -83,6 +96,10 @@ export class X402TokenFaucet {
 
   /**
    * Summarize the in-memory ledger.
+   *
+   * Counts every record currently stored on this instance; since the ledger is
+   * never pruned, `totalRecords` grows monotonically until the instance is
+   * discarded.
    *
    * @returns `totalRecords` — number of stored operations; `verifiedCount` —
    *   number of those whose status is `"VERIFIED"` (i.e. backed by a receipt).
